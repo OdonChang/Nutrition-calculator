@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>營養標示計算工具</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@300;400;600;700&family=DM+Mono:wght@300;400;500&family=Noto+Sans+TC:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1a1208;
+    --paper: #faf6ef;
+    --paper2: #f2ebe0;
+    --warm: #c8913a;
+    --warm-light: #e8c97a;
+    --warm-pale: #f5e9cc;
+    --muted: #7a6e5f;
+    --border: #d4c8b0;
+    --red: #b33a2a;
+    --green: #2d6a4f;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Noto Sans TC', sans-serif;
+    font-weight: 300;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grain texture overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 999;
+    opacity: 0.4;
+  }
+
+  header {
+    padding: 3rem 2rem 2rem;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(to bottom, #fff8ee, var(--paper));
+    position: relative;
+  }
+
+  header::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 60px; height: 3px;
+    background: var(--warm);
+  }
+
+  .header-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.3em;
+    color: var(--warm);
+    text-transform: uppercase;
+    margin-bottom: 0.8rem;
+  }
+
+  h1 {
+    font-family: 'Noto Serif TC', serif;
+    font-size: clamp(1.6rem, 4vw, 2.4rem);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--ink);
+    line-height: 1.3;
+  }
+
+  .subtitle {
+    margin-top: 0.6rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+    letter-spacing: 0.05em;
+  }
+
+  .main-layout {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 2.5rem 1.5rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+    align-items: start;
+  }
+
+  @media (max-width: 768px) {
+    .main-layout { grid-template-columns: 1fr; }
+  }
+
+  /* ── Panel ── */
+  .panel {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    background: var(--ink);
+    color: #fff;
+    padding: 0.9rem 1.4rem;
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  .panel-header .icon {
+    font-size: 1rem;
+    opacity: 0.7;
+  }
+
+  .panel-header h2 {
+    font-family: 'Noto Serif TC', serif;
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+  }
+
+  .panel-body { padding: 1.4rem; }
+
+  /* ── Settings bar ── */
+  .settings-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.8rem;
+    margin-bottom: 1.4rem;
+    padding-bottom: 1.2rem;
+    border-bottom: 1px dashed var(--border);
+  }
+
+  .field-group { display: flex; flex-direction: column; gap: 0.35rem; }
+
+  label {
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+    text-transform: uppercase;
+    font-family: 'DM Mono', monospace;
+  }
+
+  input[type="number"], input[type="text"], select {
+    border: 1px solid var(--border);
+    background: var(--paper);
+    padding: 0.5rem 0.7rem;
+    font-family: 'Noto Sans TC', sans-serif;
+    font-size: 0.9rem;
+    color: var(--ink);
+    border-radius: 2px;
+    width: 100%;
+    transition: border-color 0.2s;
+  }
+
+  input:focus, select:focus {
+    outline: none;
+    border-color: var(--warm);
+    background: #fff;
+  }
+
+  /* ── Ingredient list ── */
+  .ingredient-list { display: flex; flex-direction: column; gap: 0.6rem; }
+
+  .ingredient-item {
+    display: grid;
+    grid-template-columns: 1fr 90px 90px 32px;
+    gap: 0.5rem;
+    align-items: center;
+    animation: fadeIn 0.25s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .ingredient-item input[type="text"] { font-size: 0.85rem; }
+  .ingredient-item input[type="number"] { font-size: 0.85rem; text-align: right; }
+
+  .btn-remove {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--red);
+    width: 32px; height: 32px;
+    cursor: pointer;
+    font-size: 1rem;
+    border-radius: 2px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  .btn-remove:hover { background: var(--red); color: #fff; border-color: var(--red); }
+
+  .col-header {
+    display: grid;
+    grid-template-columns: 1fr 90px 90px 32px;
+    gap: 0.5rem;
+    margin-bottom: 0.3rem;
+  }
+  .col-header span {
+    font-size: 0.65rem;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    text-align: right;
+  }
+  .col-header span:first-child { text-align: left; }
+
+  /* ── Buttons ── */
+  .btn-row {
+    display: flex;
+    gap: 0.7rem;
+    margin-top: 1.2rem;
+    padding-top: 1.2rem;
+    border-top: 1px dashed var(--border);
+  }
+
+  .btn {
+    flex: 1;
+    padding: 0.7rem 1rem;
+    border: none;
+    cursor: pointer;
+    font-family: 'Noto Sans TC', sans-serif;
+    font-size: 0.85rem;
+    letter-spacing: 0.05em;
+    border-radius: 2px;
+    transition: all 0.2s;
+    display: flex; align-items: center; justify-content: center; gap: 0.4rem;
+  }
+
+  .btn-primary {
+    background: var(--ink);
+    color: #fff;
+  }
+  .btn-primary:hover { background: var(--warm); }
+
+  .btn-secondary {
+    background: var(--warm-pale);
+    color: var(--ink);
+    border: 1px solid var(--border);
+  }
+  .btn-secondary:hover { background: var(--warm-light); }
+
+  /* ── Preset tags ── */
+  .preset-section { margin-bottom: 1.2rem; }
+  .preset-title {
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    margin-bottom: 0.5rem;
+  }
+  .preset-tags { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .preset-tag {
+    font-size: 0.72rem;
+    padding: 0.3rem 0.7rem;
+    background: var(--paper2);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.05em;
+  }
+  .preset-tag:hover { background: var(--warm-pale); border-color: var(--warm); }
+
+  /* ── Nutrition Label ── */
+  .label-wrapper {
+    position: sticky;
+    top: 1.5rem;
+  }
+
+  .nutrition-label {
+    background: #fff;
+    border: 3px solid var(--ink);
+    padding: 1.2rem;
+    font-family: 'Noto Sans TC', sans-serif;
+    max-width: 360px;
+    margin: 0 auto;
+  }
+
+  .nl-title {
+    font-family: 'Noto Serif TC', serif;
+    font-size: 1.8rem;
+    font-weight: 700;
+    text-align: center;
+    letter-spacing: 0.15em;
+    border-bottom: 8px solid var(--ink);
+    padding-bottom: 0.3rem;
+    margin-bottom: 0.4rem;
+    line-height: 1.2;
+  }
+
+  .nl-serving {
+    font-size: 0.78rem;
+    color: var(--muted);
+    border-bottom: 1px solid var(--ink);
+    padding-bottom: 0.4rem;
+    margin-bottom: 0.2rem;
+  }
+
+  .nl-serving strong {
+    color: var(--ink);
+    font-weight: 500;
+    font-family: 'DM Mono', monospace;
+  }
+
+  .nl-calories {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    border-bottom: 4px solid var(--ink);
+    padding: 0.4rem 0;
+    margin-bottom: 0.3rem;
+  }
+
+  .nl-cal-label { font-size: 0.8rem; font-weight: 500; }
+  .nl-cal-num {
+    font-family: 'DM Mono', monospace;
+    font-size: 2.4rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--ink);
+  }
+  .nl-cal-unit { font-size: 0.75rem; color: var(--muted); margin-bottom: 0.4rem; }
+
+  .nl-dv-note {
+    font-size: 0.62rem;
+    color: var(--muted);
+    border-bottom: 1px solid #bbb;
+    padding-bottom: 0.3rem;
+    margin-bottom: 0.1rem;
+  }
+
+  .nl-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.22rem 0;
+    border-bottom: 1px solid #e0e0e0;
+    font-size: 0.8rem;
+  }
+
+  .nl-row.major { font-weight: 600; }
+  .nl-row.sub { padding-left: 1.2rem; font-size: 0.75rem; }
+  .nl-row.thick { border-top: 4px solid var(--ink); border-bottom: 1px solid var(--ink); }
+
+  .nl-row .name { flex: 1; }
+  .nl-row .val {
+    font-family: 'DM Mono', monospace;
+    font-weight: 500;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    margin-left: 0.5rem;
+  }
+
+  .nl-footer {
+    font-size: 0.6rem;
+    color: var(--muted);
+    margin-top: 0.5rem;
+    line-height: 1.5;
+    border-top: 1px solid var(--ink);
+    padding-top: 0.4rem;
+  }
+
+  /* Actions */
+  .label-actions {
+    display: flex;
+    gap: 0.7rem;
+    margin-top: 1rem;
+    max-width: 360px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* Empty state */
+  .empty-state {
+    text-align: center;
+    padding: 3rem 1.5rem;
+    color: var(--muted);
+  }
+  .empty-state .big { font-size: 2.5rem; margin-bottom: 0.8rem; }
+  .empty-state p { font-size: 0.8rem; line-height: 1.7; }
+
+  /* Total bar */
+  .total-bar {
+    background: var(--warm-pale);
+    border: 1px solid var(--warm-light);
+    border-radius: 2px;
+    padding: 0.7rem 1rem;
+    margin-top: 1rem;
+    font-size: 0.8rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .total-bar .tw { font-weight: 600; font-family: 'DM Mono', monospace; }
+
+  /* info badge */
+  .info-badge {
+    background: var(--warm-pale);
+    border-left: 3px solid var(--warm);
+    padding: 0.6rem 0.9rem;
+    font-size: 0.75rem;
+    color: var(--muted);
+    line-height: 1.6;
+    margin-bottom: 1.2rem;
+    border-radius: 0 2px 2px 0;
+  }
+  .info-badge strong { color: var(--ink); }
+
+  @media print {
+    body { background: #fff; }
+    body::before { display: none; }
+    header, .main-layout > *:first-child, .label-actions { display: none !important; }
+    .main-layout { display: block; padding: 0; }
+    .label-wrapper { position: static; }
+    .nutrition-label { border: 3px solid #000; max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-label">食品營養標示工具</div>
+  <h1>營養成分計算機</h1>
+  <p class="subtitle">依台灣食藥署規範 — 八大營養素標示 / 資料庫計算法</p>
+</header>
+
+<div class="main-layout">
+  <!-- LEFT: Input Panel -->
+  <div>
+    <div class="info-badge">
+      <strong>資料庫計算法</strong> 依台灣《食品安全衛生管理法》合法使用。<br>
+      數據來源：台灣食品成分資料庫（TFND）。實際標示建議再比對送驗數值，容許誤差 ±20%。
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="icon">⚙</span>
+        <h2>標示設定</h2>
+      </div>
+      <div class="panel-body">
+        <div class="settings-row">
+          <div class="field-group">
+            <label>每份重量 (g / ml)</label>
+            <input type="number" id="servingSize" value="250" min="1" step="1">
+          </div>
+          <div class="field-group">
+            <label>本包裝份數</label>
+            <input type="number" id="servingsPerPkg" value="1" min="1" step="0.5">
+          </div>
+          <div class="field-group">
+            <label>產品名稱</label>
+            <input type="text" id="productName" value="養生燉湯" placeholder="如：四物雞湯">
+          </div>
+          <div class="field-group">
+            <label>標示基準</label>
+            <select id="labelBasis">
+              <option value="serving">每份</option>
+              <option value="100g">每 100g</option>
+              <option value="both">兩者皆顯示</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="preset-section">
+          <div class="preset-title">快速新增常用食材</div>
+          <div class="preset-tags" id="presetTags"></div>
+        </div>
+
+        <div class="col-header">
+          <span>食材名稱</span>
+          <span>克重 (g)</span>
+          <span>份數佔比</span>
+          <span></span>
+        </div>
+
+        <div class="ingredient-list" id="ingredientList"></div>
+
+        <div class="total-bar">
+          <span>食材總重</span>
+          <span class="tw" id="totalWeight">0 g</span>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn btn-secondary" onclick="addIngredient()">＋ 新增食材</button>
+          <button class="btn btn-primary" onclick="calculate()">計算營養標示 →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Label Panel -->
+  <div class="label-wrapper">
+    <div id="labelOutput">
+      <div class="empty-state">
+        <div class="big">🥣</div>
+        <p>輸入食材與克重後<br>點擊「計算營養標示」<br>即可產生完整八大營養素標示</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+//  TFND-based nutrition database (per 100g)
+//  [calories, protein, fat, saturatedFat, carb, sugar, sodium, fiber]
+// ─────────────────────────────────────────────
+const DB = {
+  // 肉類
+  "雞腿肉(去皮)":   [109, 20.4, 3.0, 0.9, 0,    0,    66,  0],
+  "雞胸肉(去皮)":   [104, 22.4, 1.5, 0.4, 0,    0,    70,  0],
+  "豬里肌肉":       [139, 22.2, 5.0, 1.8, 0.1,  0,    53,  0],
+  "豬腳":           [223, 21.7, 14.6,5.1, 0,    0,    69,  0],
+  "牛腱":           [128, 20.7, 4.6, 1.7, 0.3,  0,    72,  0],
+  "排骨":           [270, 18.3, 21.9,8.0, 0,    0,    59,  0],
+  "雞爪":           [215, 18.4, 15.8,4.5, 0.2,  0,    57,  0],
+
+  // 海鮮
+  "虱目魚":         [129, 19.5, 5.6, 1.9, 0.3,  0,    84,  0],
+  "鱸魚":           [105, 20.0, 2.6, 0.6, 0.3,  0,    85,  0],
+  "蛤蜊(淨肉)":     [35,  5.8,  0.5, 0.1, 2.6,  0,    426, 0],
+  "蝦仁":           [82,  18.0, 0.9, 0.2, 0.7,  0,    155, 0],
+
+  // 蔬菜
+  "白蘿蔔":         [16,  0.6,  0.1, 0,   3.6,  1.9,  24,  1.2],
+  "紅蘿蔔":         [35,  0.8,  0.2, 0,   8.1,  4.7,  57,  2.4],
+  "馬鈴薯":         [75,  1.8,  0.1, 0,   17.3, 0.8,  8,   1.5],
+  "牛蒡":           [72,  1.7,  0.1, 0,   17.3, 3.0,  1,   5.7],
+  "蓮藕":           [66,  1.9,  0.1, 0,   15.2, 1.3,  40,  2.5],
+  "地瓜":           [90,  1.2,  0.2, 0,   21.4, 4.2,  55,  3.0],
+  "薏仁":           [350, 12.8, 2.7, 0.5, 69.6, 0,    4,   0.8],
+  "蓮子":           [89,  4.0,  0.5, 0.1, 18.3, 0,    2,   1.8],
+  "山藥":           [69,  2.3,  0.4, 0.1, 14.7, 0.5,  8,   0],
+  "南瓜":           [29,  1.0,  0.1, 0,   6.7,  2.8,  1,   0.6],
+  "玉米":           [101, 3.4,  1.4, 0.3, 20.6, 3.2,  1,   2.7],
+  "木耳(乾)":       [35,  1.5,  0.2, 0,   8.1,  0,    20,  7.4],
+  "香菇":           [30,  2.2,  0.3, 0,   5.2,  1.5,  10,  3.7],
+  "金針菇":         [37,  2.7,  0.3, 0,   7.4,  0,    7,   2.3],
+
+  // 中藥材常見食材
+  "枸杞":           [311, 15.5, 2.2, 0,   60.0, 0,    210, 15.5],
+  "紅棗":           [264, 3.7,  0.5, 0,   67.3, 36.2, 12,  6.2],
+  "黑棗":           [270, 3.8,  0.6, 0,   67.9, 0,    15,  7.0],
+  "桂圓(龍眼乾)":   [279, 5.0,  0.4, 0,   70.6, 0,    8,   0],
+  "花生":           [541, 25.3, 43.9,7.9, 19.7, 4.0,  7,   8.5],
+
+  // 豆類
+  "豆腐(嫩)":       [52,  4.7,  3.0, 0.5, 2.0,  0,    3,   0.2],
+  "豆腐(硬)":       [76,  8.4,  4.3, 0.7, 1.9,  0,    8,   0.3],
+  "豆皮":           [197, 18.3, 12.5,2.4, 4.2,  0,    1,   0],
+
+  // 調味料
+  "鹽":             [0,   0,    0,   0,   0,    0,    38758,0],
+  "醬油(一般)":     [68,  6.0,  0.1, 0,   9.4,  5.0,  5493, 0],
+  "米酒":           [145, 0,    0,   0,   3.5,  0,    0,   0],
+  "薑":             [36,  1.0,  0.8, 0.2, 6.3,  1.3,  11,  2.0],
+  "蔥":             [29,  2.0,  0.4, 0,   4.7,  2.3,  4,   2.9],
+  "蒜頭":           [127, 5.3,  0.4, 0.1, 27.0, 1.0,  15,  2.1],
+  "米":             [354, 7.6,  0.7, 0.2, 78.7, 0,    2,   1.2],
+  "水":             [0,   0,    0,   0,   0,    0,    0,   0],
+};
+
+const PRESETS = ["雞腿肉(去皮)","豬腳","白蘿蔔","紅棗","枸杞","山藥","薑","水","米酒","醬油(一般)","薏仁","蓮子"];
+
+let ingredients = [];
+let idCounter = 0;
+
+function initPresets() {
+  const cont = document.getElementById('presetTags');
+  PRESETS.forEach(name => {
+    const tag = document.createElement('div');
+    tag.className = 'preset-tag';
+    tag.textContent = name;
+    tag.onclick = () => addIngredient(name);
+    cont.appendChild(tag);
+  });
+}
+
+function addIngredient(name = '') {
+  const id = ++idCounter;
+  ingredients.push({ id, name, weight: 0 });
+
+  const list = document.getElementById('ingredientList');
+  const div = document.createElement('div');
+  div.className = 'ingredient-item';
+  div.id = `ing-${id}`;
+  div.innerHTML = `
+    <input type="text" placeholder="食材名稱（可自填）" value="${name}" 
+           list="dbList" oninput="updateIngredient(${id},'name',this.value)" />
+    <input type="number" placeholder="0" min="0" step="0.1" 
+           oninput="updateIngredient(${id},'weight',this.value)" />
+    <input type="number" placeholder="—" min="0" max="100" step="0.1" id="ratio-${id}"
+           disabled style="background:#f7f7f7;color:var(--muted);" />
+    <button class="btn-remove" onclick="removeIngredient(${id})">×</button>
+  `;
+  list.appendChild(div);
+
+  // Auto-focus weight
+  div.querySelectorAll('input')[1].focus();
+  updateTotals();
+}
+
+function removeIngredient(id) {
+  ingredients = ingredients.filter(i => i.id !== id);
+  document.getElementById(`ing-${id}`)?.remove();
+  updateTotals();
+}
+
+function updateIngredient(id, field, val) {
+  const ing = ingredients.find(i => i.id === id);
+  if (!ing) return;
+  if (field === 'weight') ing.weight = parseFloat(val) || 0;
+  if (field === 'name') ing.name = val;
+  updateTotals();
+}
+
+function updateTotals() {
+  const total = ingredients.reduce((s, i) => s + i.weight, 0);
+  document.getElementById('totalWeight').textContent = total.toFixed(1) + ' g';
+  ingredients.forEach(ing => {
+    const el = document.getElementById(`ratio-${ing.id}`);
+    if (el) el.value = total > 0 ? ((ing.weight / total) * 100).toFixed(1) : '';
+  });
+}
+
+function getServingFraction() {
+  const serving = parseFloat(document.getElementById('servingSize').value) || 250;
+  const total = ingredients.reduce((s, i) => s + i.weight, 0);
+  return total > 0 ? serving / total : 0;
+}
+
+function lookupNutrition(name) {
+  // Exact match
+  if (DB[name]) return DB[name];
+  // Partial match
+  for (const key of Object.keys(DB)) {
+    if (name.includes(key) || key.includes(name)) return DB[key];
+  }
+  return null;
+}
+
+function calculate() {
+  const serving = parseFloat(document.getElementById('servingSize').value) || 250;
+  const servingsPerPkg = parseFloat(document.getElementById('servingsPerPkg').value) || 1;
+  const productName = document.getElementById('productName').value || '本產品';
+  const basis = document.getElementById('labelBasis').value;
+  const total = ingredients.reduce((s, i) => s + i.weight, 0);
+
+  if (total === 0 || ingredients.length === 0) {
+    alert('請先新增食材並輸入克重');
+    return;
+  }
+
+  // Sum per 100g of total mixture
+  let totals = [0,0,0,0,0,0,0,0]; // cal, pro, fat, sat, carb, sugar, sodium, fiber
+  let unknowns = [];
+
+  ingredients.forEach(ing => {
+    const frac = ing.weight / total;
+    const n = lookupNutrition(ing.name);
+    if (n) {
+      for (let i = 0; i < 8; i++) totals[i] += n[i] * frac;
+    } else if (ing.name && ing.weight > 0) {
+      unknowns.push(ing.name);
+    }
+  });
+
+  const scale = serving / 100;
+
+  function fmt(v, digits = 1) {
+    const rounded = parseFloat(v.toFixed(digits));
+    return rounded % 1 === 0 ? rounded.toFixed(0) : rounded.toFixed(digits);
+  }
+
+  function row(label, val, unit, isSub = false, isMajor = false) {
+    const cls = isSub ? 'nl-row sub' : isMajor ? 'nl-row major' : 'nl-row';
+    return `<div class="${cls}">
+      <span class="name">${label}</span>
+      <span class="val">${fmt(val)} ${unit}</span>
+    </div>`;
+  }
+
+  const s = (v) => v * scale; // per serving
+  const h = (v) => v; // per 100g
+
+  let content100 = '';
+  let contentServ = '';
+
+  if (basis === '100g' || basis === 'both') {
+    content100 = `
+      <div class="nl-row thick major"><span class="name">每 100 g / ml 含量</span></div>
+      ${row('熱量', h(totals[0]), 'kcal', false, true)}
+      ${row('蛋白質', h(totals[1]), 'g', false, true)}
+      ${row('脂肪', h(totals[2]), 'g', false, true)}
+      ${row('飽和脂肪', h(totals[3]), 'g', true)}
+      ${row('反式脂肪', 0, 'g', true)}
+      ${row('碳水化合物', h(totals[4]), 'g', false, true)}
+      ${row('糖', h(totals[5]), 'g', true)}
+      ${row('膳食纖維', h(totals[7]), 'g', true)}
+      ${row('鈉', h(totals[6]), 'mg', false, true)}
+    `;
+  }
+
+  if (basis === 'serving' || basis === 'both') {
+    contentServ = `
+      <div class="nl-row thick major"><span class="name">每份（${serving}g）含量</span></div>
+      ${row('熱量', s(totals[0]), 'kcal', false, true)}
+      ${row('蛋白質', s(totals[1]), 'g', false, true)}
+      ${row('脂肪', s(totals[2]), 'g', false, true)}
+      ${row('飽和脂肪', s(totals[3]), 'g', true)}
+      ${row('反式脂肪', 0, 'g', true)}
+      ${row('碳水化合物', s(totals[4]), 'g', false, true)}
+      ${row('糖', s(totals[5]), 'g', true)}
+      ${row('膳食纖維', s(totals[7]), 'g', true)}
+      ${row('鈉', s(totals[6]), 'mg', false, true)}
+    `;
+  }
+
+  const unknownNote = unknowns.length > 0
+    ? `<div style="color:#b33a2a;font-size:0.65rem;margin-top:0.5rem;">⚠ 以下食材無法查詢，已排除：${unknowns.join('、')}</div>`
+    : '';
+
+  const labelHTML = `
+    <div class="panel">
+      <div class="panel-header">
+        <span class="icon">📋</span>
+        <h2>營養標示預覽</h2>
+      </div>
+      <div class="panel-body">
+        <div class="nutrition-label" id="printLabel">
+          <div class="nl-title">營養標示</div>
+          <div class="nl-serving">
+            每份：<strong>${serving} g / ml</strong> &nbsp;|&nbsp; 本包裝含 <strong>${servingsPerPkg}</strong> 份
+          </div>
+          ${basis === 'serving' ? `
+            <div class="nl-calories">
+              <span class="nl-cal-label">熱量</span>
+              <div style="display:flex;align-items:flex-end;gap:0.3rem">
+                <span class="nl-cal-num">${fmt(s(totals[0]),0)}</span>
+                <span class="nl-cal-unit">大卡</span>
+              </div>
+            </div>
+            ${row('蛋白質', s(totals[1]), 'g', false, true)}
+            ${row('脂肪', s(totals[2]), 'g', false, true)}
+            ${row('  飽和脂肪', s(totals[3]), 'g', true)}
+            ${row('  反式脂肪', 0, 'g', true)}
+            ${row('碳水化合物', s(totals[4]), 'g', false, true)}
+            ${row('  糖', s(totals[5]), 'g', true)}
+            ${row('  膳食纖維', s(totals[7]), 'g', true)}
+            ${row('鈉', s(totals[6]), 'mg', false, true)}
+          ` : content100 + contentServ}
+          <div class="nl-footer">
+            * 本標示以資料庫計算法產生，數值僅供參考。<br>
+            * 實際販售前建議依食藥署規定送驗或委託認可實驗室。<br>
+            * 每日參考值：熱量 2000 kcal
+          </div>
+        </div>
+        ${unknownNote}
+        <div class="label-actions">
+          <button class="btn btn-secondary" onclick="window.print()">🖨 列印標示</button>
+          <button class="btn btn-primary" onclick="copyNutrition()">📋 複製數值</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('labelOutput').innerHTML = labelHTML;
+
+  // store for copy
+  window._lastNutrition = {
+    product: productName, serving, servingsPerPkg,
+    cal: s(totals[0]), protein: s(totals[1]), fat: s(totals[2]),
+    satFat: s(totals[3]), carb: s(totals[4]), sugar: s(totals[5]),
+    sodium: s(totals[6]), fiber: s(totals[7])
+  };
+}
+
+function copyNutrition() {
+  const n = window._lastNutrition;
+  if (!n) return;
+  const text = `【${n.product} 營養標示】每份 ${n.serving}g
+熱量：${n.cal.toFixed(1)} kcal
+蛋白質：${n.protein.toFixed(1)} g
+脂肪：${n.fat.toFixed(1)} g（飽和脂肪 ${n.satFat.toFixed(1)} g）
+碳水化合物：${n.carb.toFixed(1)} g（糖 ${n.sugar.toFixed(1)} g）
+膳食纖維：${n.fiber.toFixed(1)} g
+鈉：${n.sodium.toFixed(0)} mg`;
+  navigator.clipboard.writeText(text).then(() => alert('已複製到剪貼簿！'));
+}
+
+// Datalist for autocomplete
+function buildDatalist() {
+  const dl = document.createElement('datalist');
+  dl.id = 'dbList';
+  Object.keys(DB).forEach(k => {
+    const opt = document.createElement('option');
+    opt.value = k;
+    dl.appendChild(opt);
+  });
+  document.body.appendChild(dl);
+}
+
+// Init with a sample recipe
+function loadSample() {
+  const sample = [
+    { name: '雞腿肉(去皮)', weight: 150 },
+    { name: '白蘿蔔', weight: 80 },
+    { name: '紅棗', weight: 15 },
+    { name: '枸杞', weight: 5 },
+    { name: '薑', weight: 10 },
+    { name: '水', weight: 400 },
+    { name: '鹽', weight: 3 },
+  ];
+  sample.forEach(s => {
+    addIngredient(s.name);
+    const last = ingredients[ingredients.length - 1];
+    last.weight = s.weight;
+    const item = document.getElementById(`ing-${last.id}`);
+    if (item) item.querySelectorAll('input')[1].value = s.weight;
+  });
+  updateTotals();
+}
+
+buildDatalist();
+initPresets();
+loadSample();
+</script>
+</body>
+</html>
